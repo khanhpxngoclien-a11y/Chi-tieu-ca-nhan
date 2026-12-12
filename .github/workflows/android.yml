@@ -15,7 +15,7 @@ jobs:
       - run: npm ci
       - run: npx cap sync android
       - name: Build debug APK
-        working-directory: android
+        working-directory: Android
         run: chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
