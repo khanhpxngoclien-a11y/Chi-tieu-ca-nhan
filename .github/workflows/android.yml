@@ -1,23 +1,60 @@
-name: Build Android APK
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-jobs:
-  apk:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
-      - run: npm ci
-      - run: npx cap sync android
-      - name: Build debug APK
-        working-directory: Android
-        run: chmod +x gradlew && ./gradlew assembleDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: So-Chi-Tieu-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+steps:
+  # 1. Tải toàn bộ mã nguồn trong kho lưu trữ về máy ảo build
+  - name: Tải mã nguồn từ kho lưu trữ
+    uses: actions/checkout@v4
+
+  # 2. Cài đặt Java JDK 17 tương thích chuẩn với Gradle & Capacitor 6
+  - name: Cài đặt Java JDK 17
+    uses: actions/setup-java@v5
+    with:
+      distribution: 'temurin'
+      java-version: '17'
+
+  # 3. Cài đặt Node.js 20 để chạy Capacitor CLI
+  - name: Cài đặt Node.js 20
+    uses: actions/setup-node@v4
+    with:
+      node-version: '20'
+
+  # 4. Tự động đóng gói index.html và khởi tạo thư mục android (chữ thường)
+  - name: Khởi tạo dự án Capacitor & thư mục android
+    run: |
+      if [ ! -f "index.html" ]; then
+        echo "Lỗi: Không tìm thấy tệp index.html ở thư mục gốc của kho lưu trữ!"
+        exit 1
+      fi
+
+      mkdir -p www
+      cp index.html www/index.html
+
+      if [ ! -f "package.json" ]; then
+        npm init -y
+      fi
+
+      npm install @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0
+
+      if [ ! -f "capacitor.config.json" ] && [ ! -f "capacitor.config.ts" ]; then
+        node -e 'fs.writeFileSync("capacitor.config.json", JSON.stringify({ appId: "com.sochitieu.canhan", appName: "Sổ Chi Tiêu", webDir: "www", server: { androidScheme: "https" } }, null, 2))'
+      fi
+
+      if [ ! -d "android" ]; then
+        npx cap add android
+      fi
+
+      npx cap sync android
+
+  # 5. Cấp quyền thực thi và biên dịch tệp APK Debug trong thư mục ./android
+  - name: Biên dịch tệp APK Debug
+    working-directory: ./android
+    run: |
+      yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
+      chmod +x gradlew
+      ./gradlew assembleDebug
+
+  # 6. Đóng gói tệp APK thành hiện vật (Artifact) để tải về máy
+  - name: Đóng gói & tải lên tệp APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: SoChiTieu-Android-APK
+      path: android/app/build/outputs/apk/debug/app-debug.apk
+      if-no-files-found: error
